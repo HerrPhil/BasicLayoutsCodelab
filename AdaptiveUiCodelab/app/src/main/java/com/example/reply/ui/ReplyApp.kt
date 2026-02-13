@@ -16,6 +16,7 @@
 
 package com.example.reply.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,14 +27,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowSize
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.example.reply.data.Email
+import kotlinx.coroutines.launch
 
 @Composable
 fun ReplyApp(
@@ -57,43 +74,138 @@ private fun ReplyNavigationWrapperUI(
     }
 
     // You will implement adaptive navigation here.
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.inverseOnSurface)
-    ) {
-        Box(modifier = Modifier.weight(1f)) {
-            content()
-        }
 
-        NavigationBar(modifier = Modifier.fillMaxWidth()) {
+    // Here is the starter code.
+//    Column(
+//        modifier = Modifier
+//            .fillMaxSize()
+//            .background(MaterialTheme.colorScheme.inverseOnSurface)
+//    ) {
+//        Box(modifier = Modifier.weight(1f)) {
+//            content()
+//        }
+//
+//        NavigationBar(modifier = Modifier.fillMaxWidth()) {
+//            ReplyDestination.entries.forEach {
+//                NavigationBarItem(
+//                    selected = it == selectedDestination,
+//                    onClick = { /*TODO update selection*/ },
+//                    icon = {
+//                        Icon(
+//                            imageVector = it.icon,
+//                            contentDescription = stringResource(it.labelRes)
+//                        )
+//                    },
+//                    label = {
+//                        Text(text = stringResource(it.labelRes))
+//                    },
+//                )
+//            }
+//        }
+//    }
+
+    // Here is the coursework code.
+    // prerequisite - re-use selectedDestination defined above.
+    val windowSize = with(LocalDensity.current) {
+        currentWindowSize().toSize().toDpSize()
+    }
+    val layoutType = if (windowSize.width >= 1200.dp) { // on tablet or desktop
+        NavigationSuiteType.NavigationDrawer
+    } else { // otherwise use the default behaviour in NavigationSuiteScaffold
+        NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
+    }
+
+    NavigationSuiteScaffold(
+        layoutType = layoutType,
+        navigationSuiteItems = {
             ReplyDestination.entries.forEach {
-                NavigationBarItem(
+                item(
                     selected = it == selectedDestination,
-                    onClick = { /*TODO update selection*/ },
+                    onClick = { /* TODO update selection when I reach that step in the codelab */ },
                     icon = {
                         Icon(
                             imageVector = it.icon,
                             contentDescription = stringResource(it.labelRes)
                         )
-                    },
-                    label = {
-                        Text(text = stringResource(it.labelRes))
-                    },
+                    }
                 )
             }
+
         }
+    ) {
+        content()
     }
+
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun ReplyAppContent(
     replyHomeUIState: ReplyHomeUIState,
     onEmailClick: (Email) -> Unit,
 ) {
     // You will implement an adaptive two-pane layout here.
-    ReplyListPane(
-        replyHomeUIState = replyHomeUIState,
-        onEmailClick = onEmailClick,
+//    ReplyListPane(
+//        replyHomeUIState = replyHomeUIState,
+//        onEmailClick = onEmailClick,
+//    )
+
+    // Here is the coursework code.
+    val scope = rememberCoroutineScope()
+    val navigator = rememberListDetailPaneScaffoldNavigator<Long>() // experimental!
+    BackHandler(navigator.canNavigateBack()) {
+
+        scope.launch {
+            navigator.navigateBack() // a suspend function
+        }
+
+    }
+
+    ListDetailPaneScaffold(
+        directive = navigator.scaffoldDirective,
+        value = navigator.scaffoldValue,
+        listPane = {
+            AnimatedPane {
+
+                ReplyListPane(
+                    replyHomeUIState = replyHomeUIState,
+//                onEmailClick = onEmailClick,
+                    onEmailClick = { email ->
+                        onEmailClick(email)
+
+                        scope.launch {
+
+                            navigator.navigateTo( // a suspend function
+                                pane = ListDetailPaneScaffoldRole.Detail,
+                                contentKey = email.id
+                            )
+
+                        }
+                    }
+                )
+
+            }
+        },
+        detailPane = {
+
+            // first modification - configure detail pane
+//            ReplyDetailPane(
+//                email = replyHomeUIState.emails.first()
+//            )
+
+            // next modification after view model and reply UI state are modified to track
+            // the selected email
+            AnimatedPane {
+
+                if (replyHomeUIState.selectedEmail != null) {
+                    ReplyDetailPane(
+                        email = replyHomeUIState.selectedEmail
+                    )
+                }
+
+            }
+        }
     )
+
+
 }
